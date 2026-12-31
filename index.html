@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17251d"><title>DeadLand — прототип</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17251d;color:#e8e5ce;font-family:system-ui,-apple-system,sans-serif;touch-action:none}canvas{display:block;width:100vw;height:100dvh;image-rendering:pixelated}.hud{position:fixed;inset:10px 10px auto;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.panel{background:#17251ddd;border:2px solid #71806a;border-radius:8px;padding:7px 10px;font-size:12px}.stats{display:flex;gap:8px}.controls{position:fixed;inset:auto 18px 22px;display:flex;align-items:end;justify-content:space-between;pointer-events:none}.stick{width:116px;height:116px;border:2px solid #a6b39788;border-radius:50%;background:#17251d88;position:relative;pointer-events:auto;touch-action:none}.nub{position:absolute;width:44px;height:44px;border-radius:50%;background:#a6b397bb;border:2px solid #e8e5ce;left:34px;top:34px}.actions{display:flex;gap:10px;pointer-events:auto}.act{width:62px;height:62px;border-radius:50%;border:2px solid #d5d0ae;background:#354b38dd;color:white;font-weight:800;font-size:12px;touch-action:none}.hint{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);background:#17251dcc;padding:6px 10px;border-radius:6px;font-size:11px;white-space:nowrap;pointer-events:none}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div class="panel"><b>DEADLAND</b><br><span>День 1 · 08:00</span></div><div class="stats panel"><span>♥ <b id="hp">100</b></span><span>🥫 <b id="food">72</b></span><span>💧 <b id="water">65</b></span></div></div>
+<div class="hint">Исследуй окрестности · Найди безопасное место</div>
+<div class="controls"><div class="stick" id="stick"><div class="nub" id="nub"></div></div><div class="actions"><button class="act" id="hit">УДАР</button><button class="act" id="loot">ЛУТ</button></div></div>
+<script>
+(()=>{const c=document.getElementById('game'),ctx=c.getContext('2d');let W,H,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const tile=32,mapW=70,mapH=70;let seed=92841;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+const world=[];for(let y=0;y<mapH;y++){world[y]=[];for(let x=0;x<mapW;x++){let r=rand();world[y][x]=r<.12?'tree':r<.17?'grass2':'grass'}}
+for(let y=28;y<37;y++)for(let x=30;x<39;x++)world[y][x]='road';
+for(let y=29;y<34;y++)for(let x=34;x<38;x++)world[y][x]='floor';
+const houses=[{x:33,y:27,w:5,h:4},{x:40,y:34,w:4,h:5},{x:27,y:36,w:4,h:4}];
+const player={x:35,y:35,hp:100};let zombies=[{x:42,y:29,hp:30},{x:24,y:32,hp:30},{x:46,y:39,hp:30}];let vx=0,vy=0,camX=0,camY=0,last=0,food=72,water=65,clock=0;
+function iso(x,y){return {x:(x-y)*tile*.78,y:(x+y)*tile*.39}}
+function poly(points,color){ctx.fillStyle=color;ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fill()}
+function diamond(x,y,col){let p=iso(x,y),sx=W/2+p.x-camX,sy=H/2+p.y-camY;poly([{x:sx,y:sy},{x:sx+tile*.78,y:sy+tile*.39},{x:sx,y:sy+tile*.78},{x:sx-tile*.78,y:sy+tile*.39}],col)}
+function drawTree(x,y){let p=iso(x,y),sx=W/2+p.x-camX,sy=H/2+p.y-camY;ctx.fillStyle='#594631';ctx.fillRect(sx-3,sy-16,6,20);poly([{x:sx,y:sy-48},{x:sx+15,y:sy-24},{x:sx+8,y:sy-10},{x:sx-8,y:sy-10},{x:sx-15,y:sy-24}],'#294b32');poly([{x:sx,y:sy-58},{x:sx+10,y:sy-39},{x:sx-10,y:sy-39}],'#3e6840')}
+function drawHouse(h){let p=iso(h.x,h.y),sx=W/2+p.x-camX,sy=H/2+p.y-camY,ww=h.w*tile*.8,hh=h.h*tile*.55;poly([{x:sx-ww/2,y:sy},{x:sx,y:sy+hh/2},{x:sx+ww/2,y:sy},{x:sx,y:sy-hh/2}], '#9b7650');poly([{x:sx-ww/2,y:sy},{x:sx,y:sy+hh/2},{x:sx,y:sy+hh/2-24},{x:sx-ww/2,y:sy-24}], '#66503b');poly([{x:sx,y:sy+hh/2},{x:sx+ww/2,y:sy},{x:sx+ww/2,y:sy-24},{x:sx,y:sy+hh/2-24}], '#826346');poly([{x:sx-ww/2-4,y:sy-24},{x:sx,y:sy-hh/2-28},{x:sx+ww/2+4,y:sy-24},{x:sx,y:sy+hh/2-4}], '#70443c')}
+function drawPerson(x,y,z=false){let p=iso(x,y),sx=W/2+p.x-camX,sy=H/2+p.y-camY;ctx.fillStyle='#111';ctx.fillRect(sx-7,sy-2,14,5);ctx.fillStyle=z?'#9b5146':'#344e79';ctx.fillRect(sx-6,sy-20,12,17);ctx.fillStyle=z?'#b8a18a':'#d7b18b';ctx.fillRect(sx-5,sy-29,10,10);ctx.fillStyle=z?'#6c2f2c':'#242a2c';ctx.fillRect(sx-6,sy-31,12,5)}
+function render(){ctx.fillStyle='#263e2b';ctx.fillRect(0,0,W,H);for(let y=0;y<mapH;y++)for(let x=0;x<mapW;x++){let p=iso(x,y),sx=W/2+p.x-camX,sy=H/2+p.y-camY;if(sx<-60||sx>W+60||sy<-70||sy>H+70)continue;let t=world[y][x];diamond(x,y,t==='road'?'#77745e':t==='grass2'?'#345538':'#2e4a32');if(t==='tree')drawTree(x,y)}houses.forEach(drawHouse);zombies.forEach(z=>drawPerson(z.x,z.y,true));drawPerson(player.x,player.y,false)}
+function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;player.x=Math.max(2,Math.min(mapW-2,player.x+vx*dt*4));player.y=Math.max(2,Math.min(mapH-2,player.y+vy*dt*4));let p=iso(player.x,player.y);camX=p.x;camY=p.y;clock+=dt;if(clock>15){clock=0;food=Math.max(0,food-1);water=Math.max(0,water-1);document.getElementById('food').textContent=food;document.getElementById('water').textContent=water}zombies.forEach(z=>{let dx=player.x-z.x,dy=player.y-z.y,d=Math.hypot(dx,dy);if(d<7&&d>.7){z.x+=dx/d*dt*.55;z.y+=dy/d*dt*.55}});render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+const stick=document.getElementById('stick'),nub=document.getElementById('nub');let active=false;function move(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),m=Math.min(35,len);if(len){vx=dx/len*(m/35);vy=dy/len*(m/35)}nub.style.transform='translate('+((len?dx/len*m:0))+'px,'+((len?dy/len*m:0))+'px)'}stick.addEventListener('pointerdown',e=>{active=true;stick.setPointerCapture(e.pointerId);move(e)});stick.addEventListener('pointermove',e=>{if(active)move(e)});function stop(){active=false;vx=vy=0;nub.style.transform=''}stick.addEventListener('pointerup',stop);stick.addEventListener('pointercancel',stop);
+document.getElementById('hit').onclick=()=>{let z=zombies.find(a=>Math.hypot(a.x-player.x,a.y-player.y)<2.2);if(z){z.hp-=15;if(z.hp<=0)zombies=zombies.filter(a=>a!==z)}};
+document.getElementById('loot').onclick=()=>{food=Math.min(100,food+8);water=Math.min(100,water+6);document.getElementById('food').textContent=food;document.getElementById('water').textContent=water};
+})();
+</script></body></html>
